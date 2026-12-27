@@ -84,7 +84,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/journal-guard.sh"
+            "command": "$HOME/.claude/journal-guard.py"
           }
         ]
       }
