@@ -19,7 +19,12 @@ Read the tree that way and you always know where a file will land.
 | `nvim`        | `~/.config/nvim/`                                                                                       | Neovim on LazyVim                       |
 | `linearmouse` | `~/.config/linearmouse/linearmouse.json`                                                                | LinearMouse pointer settings            |
 | `opencode`    | `~/.config/opencode/opencode.json`                                                                      | opencode config                         |
-| `claude`      | `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, `~/.claude/statusline-command.sh`                      | Claude Code memory and settings         |
+| `claude`      | `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, `~/.claude/statusline-command.sh`, `~/.claude/journal-guard.sh` | Claude Code memory and settings |
+
+`journal-guard.sh` is a Claude Code hook. It asks before a call that names the journal
+folder `~/srv/journal`, or that takes a picture of the Journal panel. It reads only the
+words of a call, so treat it as a reminder and not as a lock. Its test is
+`sh claude/.claude/journal-guard.test.sh`.
 
 Four things here are not Stow packages:
 
