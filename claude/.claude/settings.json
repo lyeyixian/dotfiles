@@ -78,6 +78,16 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/journal-guard.py"
+          }
+        ]
+      }
     ]
   }
 }
