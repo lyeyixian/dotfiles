@@ -222,8 +222,10 @@ ends.
 [healthchecks.io](https://healthchecks.io) watches the runs. A run checks in only
 when `~/.skills` then holds the newest commit on GitHub. When the check-ins stop
 for longer than the check's grace time, healthchecks.io sends an alert, by email or
-another channel set on the check. Set the grace time to 3 hours for the server and
-3 days for the MacBook Air, which sleeps. A check alerts only after its first good
+another channel set on the check. healthchecks.io waits for the period plus the
+grace time. Set the period to 1 hour, not the default of 1 day. Set the grace time
+to 2 hours for the server, so that it alerts after 3 quiet hours, and to 3 days for
+the MacBook Air, which sleeps. A check alerts only after its first good
 check-in. A failed run adds its error to the check's log. Each update adds a line to the
 `updates_url` check, with the computer, both versions and each commit title.
 
