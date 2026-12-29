@@ -191,7 +191,13 @@ user timer and on my Mac as a launchd agent. A skill that merges into
 within about an hour, with no click.
 
 It is not part of `setup-linux.sh` or `setup-macos.sh`, because it needs private
-addresses. Write them to a JSON file, then install:
+addresses. They go in one file outside this repo:
+
+```sh
+mkdir -p ~/srv/skills-timer
+touch ~/srv/skills-timer/config.json
+chmod 600 ~/srv/skills-timer/config.json
+```
 
 ```json
 {
@@ -201,19 +207,24 @@ addresses. Write them to a JSON file, then install:
 }
 ```
 
+Then install:
+
 ```sh
-python3 ~/.dotfiles/scripts/skills-timer/skills_timer.py install --config config.json
+python3 ~/.dotfiles/scripts/skills-timer/skills_timer.py install
 ```
 
 Install copies the program and `skills.sh` into `~/srv/skills-timer`, so edits in
-this repo change nothing until you run `install` again. A later install keeps the
-addresses, so leave `--config` out. `uninstall` in place of `install` removes the
-timer and keeps the addresses.
+this repo change nothing until you run `install` again. `uninstall` in place of
+`install` removes the timer and keeps the addresses. It does not touch the check,
+so pause or delete the check on healthchecks.io, or it alerts once its grace time
+ends.
 
 [healthchecks.io](https://healthchecks.io) watches the runs. A run checks in only
-when `~/.skills` then holds the newest commit on GitHub. When the check-ins stop,
-for longer than the check's grace time, healthchecks.io sends an email. A failed
-run adds its error to the check's log. Each update adds a line to the
+when `~/.skills` then holds the newest commit on GitHub. When the check-ins stop
+for longer than the check's grace time, healthchecks.io sends an alert, by email or
+another channel set on the check. Set the grace time to 3 hours for the server and
+3 days for the MacBook Air, which sleeps. A check alerts only after its first good
+check-in. A failed run adds its error to the check's log. Each update adds a line to the
 `updates_url` check, with the computer, both versions and each commit title.
 
 On the server, `journalctl --user -u skills-timer.service` shows the runs. On the
