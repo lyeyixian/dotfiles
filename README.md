@@ -183,6 +183,43 @@ every new file needs a restow. Skills are not here. They live in
 [lyeyixian/skills](https://github.com/lyeyixian/skills), and `scripts/common/skills.sh`
 links them.
 
+## The skills timer
+
+A timer runs `scripts/common/skills.sh` every hour, on my Linux server as a systemd
+user timer and on my Mac as a launchd agent. A skill that merges into
+[lyeyixian/skills](https://github.com/lyeyixian/skills) reaches both computers
+within about an hour, with no click.
+
+It is not part of `setup-linux.sh` or `setup-macos.sh`, because it needs private
+addresses. Write them to a JSON file, then install:
+
+```json
+{
+  "computer": "server",
+  "check_url": "https://hc-ping.com/<this computer's check>",
+  "updates_url": "https://hc-ping.com/<the check that holds update notes>"
+}
+```
+
+```sh
+python3 ~/.dotfiles/scripts/skills-timer/skills_timer.py install --config config.json
+```
+
+Install copies the program and `skills.sh` into `~/srv/skills-timer`, so edits in
+this repo change nothing until you run `install` again. A later install keeps the
+addresses, so leave `--config` out. `uninstall` in place of `install` removes the
+timer and keeps the addresses.
+
+[healthchecks.io](https://healthchecks.io) watches the runs. A run checks in only
+when `~/.skills` then holds the newest commit on GitHub. When the check-ins stop,
+for longer than the check's grace time, healthchecks.io sends an email. A failed
+run adds its error to the check's log. Each update adds a line to the
+`updates_url` check, with the computer, both versions and each commit title.
+
+On the server, `journalctl --user -u skills-timer.service` shows the runs. On the
+Mac, read `~/Library/Logs/skills-timer.log`. The tests are
+`python3 scripts/skills-timer/skills_timer_test.py`.
+
 ## When something goes wrong
 
 **Stow says a conflict exists.** A real file is sitting where the symlink should go.
