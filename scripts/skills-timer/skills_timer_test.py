@@ -42,6 +42,9 @@ class Handler(BaseHTTPRequestHandler):
             self.server.requests.append((self.path, body))
             self.send_response(200)
         self.end_headers()
+        # What healthchecks.io answers, for a known and for an unknown check.
+        known = self.path in ("/check", "/check/log", "/updates/log")
+        self.wfile.write(b"OK" if known else b"OK (not found)")
 
     def log_message(self, *args):
         pass
@@ -72,16 +75,23 @@ class Case(unittest.TestCase):
         self.publish("check-card", "feat(check-card): draw a card before it is sent")
         self.git(self.tmp, "clone", "-q", str(self.library), str(self.home / ".skills"))
 
-        self.config = self.tmp / "config.json"
-        self.config.write_text(
-            json.dumps(
-                {
-                    "computer": "server",
-                    "check_url": self.server.url("/check"),
-                    "updates_url": self.server.url("/updates"),
-                }
-            )
+        # A fresh clone by skills.sh takes the local library, shallow as from GitHub.
+        self.git(
+            self.tmp, "config", "--global",
+            f"url.file://{self.library}.insteadOf", "https://github.com/lyeyixian/skills",
         )
+        self.config = self.home / "srv/skills-timer/config.json"
+        self.write_config()
+
+    def write_config(self, **changes):
+        values = {
+            "computer": "server",
+            "check_url": self.server.url("/check"),
+            "updates_url": self.server.url("/updates"),
+            **changes,
+        }
+        self.config.parent.mkdir(parents=True, exist_ok=True)
+        self.config.write_text(json.dumps(values))
 
     def git(self, cwd, *args):
         return subprocess.run(
@@ -109,7 +119,7 @@ class Case(unittest.TestCase):
             tool.write_text(f'#!/bin/sh\necho "{name} $@" >> "{calls}"\n')
             tool.chmod(0o755)
         env = dict(self.env, PATH=f"{bin_dir}{os.pathsep}{self.env['PATH']}")
-        skills_timer.install(system, self.config, env)
+        skills_timer.install(system, env)
         return calls.read_text().splitlines()
 
     def run_installed(self):
@@ -123,9 +133,8 @@ class Case(unittest.TestCase):
 
 
 class Run(Case):
-    # Intent: the pick "A timer" (SCR-217) and "A page on healthchecks.io":
-    # each run brings the copy to the newest version, checks in, and notes
-    # the computer, the versions and each change's title.
+    # Intent: each run brings the copy to the newest version, checks in, and
+    # notes the computer, the versions and each change's title.
     def test_brings_the_copy_up_to_date_checks_in_and_notes_the_changes(self):
         self.install()
         old = self.head(self.home / ".skills")
@@ -157,9 +166,9 @@ class Run(Case):
         self.assertEqual(len(self.sent("/check")), 1)
         self.assertEqual(self.sent("/updates/log"), [])
 
-    # Intent: the card's "a run counts as good only when the installed copy
-    # matches the newest version on GitHub", and the pick "Note the error and
-    # wait". skills.sh itself exits 0 here.
+    # Intent: a run counts as good only when the installed copy has the newest
+    # version, and a failed run notes its error and waits. skills.sh itself
+    # exits 0 here.
     def test_a_copy_that_cannot_update_does_not_check_in_and_notes_the_error(self):
         self.install()
         copy = self.home / ".skills"
@@ -185,8 +194,8 @@ class Run(Case):
         self.assertEqual(self.sent("/check"), [])
         self.assertEqual(len(self.sent("/check/log")), 1)
 
-    # Intent: the page pick. An update must not drop off the page because the
-    # page was unreachable for one run.
+    # Intent: an update must not drop off the updates page because the page was
+    # unreachable for one run.
     def test_a_note_that_could_not_be_sent_goes_with_the_next_run(self):
         self.install()
         old = self.head(self.home / ".skills")
@@ -204,8 +213,55 @@ class Run(Case):
         )
 
 
+    # Intent: the alert must catch every stop, so a check-in that reaches no
+    # check is a failure.
+    def test_an_address_of_an_unknown_check_fails_the_run(self):
+        self.write_config(check_url=self.server.url("/mistyped"))
+        self.install()
+
+        result = self.run_installed()
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("OK (not found)", result.stderr)
+
+    # Intent: a copy that was deleted is no reason for an alert.
+    def test_a_deleted_copy_is_cloned_again_and_checks_in(self):
+        self.install()
+        self.run_installed()
+        old = self.head(self.home / ".skills")
+        self.publish("writing", "feat(writing): write in a human voice")
+        shutil.rmtree(self.home / ".skills")
+        self.server.requests.clear()
+
+        result = self.run_installed()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        new = self.head(self.library)
+        self.assertEqual(self.head(self.home / ".skills"), new)
+        self.assertEqual(len(self.sent("/check")), 1)
+        # The shallow clone has no titles back to the old version.
+        self.assertEqual(self.sent("/updates/log"), [f"server: {old[:7]} to {new[:7]}"])
+
+    def test_a_failed_note_keeps_the_error_of_a_failed_update(self):
+        self.install()
+        copy = self.home / ".skills"
+        (copy / "local.md").write_text("an unpushed note\n")
+        self.git(copy, "add", "-A")
+        self.git(copy, "commit", "-q", "-m", "chore: local note")
+        self.publish("writing", "feat(writing): write in a human voice")
+        # A commit the last run did not note, so that this run has a note to send.
+        (self.home / "srv/skills-timer/noted").write_text(self.head(copy) + "~1\n")
+        self.server.broken.add("/updates/log")
+
+        self.run_installed()
+
+        [error] = self.sent("/check/log")
+        self.assertIn("could not fast-forward", error)
+        self.assertIn("HTTP Error 500", error)
+
+
 class Install(Case):
-    # Intent: the picks "Every hour" and "In ~/srv/skills-timer".
+    # Intent: an hourly timer that runs a copy in ~/srv/skills-timer.
     def test_linux_gets_an_hourly_user_timer_that_runs_the_installed_copy(self):
         calls = self.install("Linux")
 
@@ -238,28 +294,50 @@ class Install(Case):
             calls[-1], f"launchctl bootstrap gui/{os.getuid()} {path}"
         )
 
-    def test_installing_again_without_addresses_keeps_them(self):
-        self.install()
-        self.config = None
+    def test_an_address_that_is_not_a_web_address_is_refused_and_not_printed(self):
+        self.write_config(check_url="hc-ping.com/private-check-id")
 
-        self.install()
+        with self.assertRaises(SystemExit) as refused:
+            self.install()
 
-        kept = json.loads((self.home / "srv/skills-timer/config.json").read_text())
-        self.assertEqual(kept["check_url"], self.server.url("/check"))
+        self.assertIn("check_url", str(refused.exception))
+        self.assertNotIn("private-check-id", str(refused.exception))
+        self.assertFalse((self.home / ".config").exists())
 
-    def test_uninstall_removes_the_timer_and_keeps_the_addresses(self):
-        self.install()
+    def uninstall(self, system):
         env = dict(self.env, PATH=f"{self.tmp / 'bin'}{os.pathsep}{self.env['PATH']}")
+        skills_timer.uninstall(system, env)
 
-        skills_timer.uninstall("Linux", env)
+    # Intent: uninstall removes the timer and keeps the addresses.
+    def test_uninstall_leaves_only_the_addresses_and_can_run_twice(self):
+        self.install()
+        self.run_installed()
+
+        self.uninstall("Linux")
+        self.uninstall("Linux")
 
         self.assertEqual(list((self.home / ".config/systemd/user").iterdir()), [])
-        self.assertFalse((self.home / "srv/skills-timer/scripts").exists())
-        self.assertTrue((self.home / "srv/skills-timer/config.json").is_file())
-        self.assertIn(
-            "systemctl --user disable --now skills-timer.timer",
-            (self.tmp / "calls").read_text(),
+        self.assertEqual(list((self.home / "srv/skills-timer").iterdir()), [self.config])
+        calls = (self.tmp / "calls").read_text().splitlines()
+        self.assertEqual(
+            calls[2:],
+            [
+                "systemctl --user disable --now skills-timer.timer",
+                "systemctl --user clean --what=state skills-timer.timer",
+                "systemctl --user daemon-reload",
+            ],
         )
+
+    def test_uninstall_on_macos_removes_the_agent_and_its_log(self):
+        self.install("Darwin")
+        log = self.home / "Library/Logs/skills-timer.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("linked 14 skills\n")
+
+        self.uninstall("Darwin")
+
+        self.assertFalse(log.exists())
+        self.assertEqual(list((self.home / "Library/LaunchAgents").iterdir()), [])
 
 
 if __name__ == "__main__":
