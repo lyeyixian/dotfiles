@@ -29,8 +29,8 @@ words of a call, so treat it as a reminder and not as a lock. Its test is
 Four things here are not Stow packages:
 
 - `setup-macos.sh` and `setup-linux.sh` do the whole setup on a fresh machine. They
-  run the small scripts in `setup/`, one per tool. See below.
-- `Brewfile` lists the Homebrew tools, apps, and the Nerd Font. `setup/macos/brew.sh`
+  run the small scripts in `scripts/`, one per tool. See below.
+- `Brewfile` lists the Homebrew tools, apps, and the Nerd Font. `scripts/macos/brew.sh`
   installs it.
 - `iterm/catppuccin-macchiato.itermcolors` is an iTerm2 color preset you import from
   the app's settings.
@@ -47,7 +47,7 @@ matters. If you keep it somewhere else, pass `-t ~` to every `stow` command.
 git clone https://github.com/lyeyixian/dotfiles ~/.dotfiles
 ```
 
-Then run the script for your OS. It runs the scripts in `setup/` in order and skips
+Then run the script for your OS. It runs the scripts in `scripts/` in order and skips
 whatever is already done, so running it twice is fine.
 
 ### macOS
@@ -84,7 +84,7 @@ you ssh from, so the iTerm2 font step above still applies on the client.
 
 Linux gets zsh, git, tmux, nvim, and claude. linearmouse and opencode are Mac only.
 The Linux scripts also do a few things the Mac never needs. `.gitconfig` asks for
-VS Code as the editor, so `setup/linux/git-editor.sh` writes `core.editor = nvim`
+VS Code as the editor, so `scripts/linux/git-editor.sh` writes `core.editor = nvim`
 into `~/.gitconfig.local`. That file is included last, wins over anything above it,
 and is not tracked. The apt script generates the `en_US.UTF-8` locale, since Ubuntu
 ships without one and Nerd Font glyphs come out as `?` over ssh. It also links `fd`
@@ -95,26 +95,26 @@ login shell, which a Mac has out of the box.
 
 | Script                       | What it does                                                          |
 | ---------------------------- | --------------------------------------------------------------------- |
-| `setup/macos/brew.sh`        | `brew bundle` with the Brewfile                                       |
-| `setup/macos/extras.sh`      | `stow linearmouse opencode`                                           |
-| `setup/linux/apt.sh`         | apt packages (zsh, tmux, neovim, stow, ripgrep, fd, fzf, jq, a compiler) and the locale |
-| `setup/linux/git-editor.sh`  | writes `~/.gitconfig.local` with `core.editor = nvim`                 |
-| `setup/linux/login-shell.sh` | `chsh` to zsh                                                         |
-| `setup/common/node.sh`       | nvm and the current Node LTS                                          |
-| `setup/common/git.sh`        | `stow git`                                                            |
-| `setup/common/tmux.sh`       | tpm, `stow tmux`, installs the tmux plugins headless                  |
-| `setup/common/nvim.sh`       | `stow nvim`, installs the plugins pinned in `lazy-lock.json` headless |
-| `setup/common/claude.sh`     | `stow claude`, installs Claude Code if missing, adds the Linear MCP server |
-| `setup/common/skills.sh`     | clones or updates [my skills](https://github.com/lyeyixian/skills) at `~/.skills` and links each skill into `~/.agents/skills` and `~/.claude/skills` |
-| `setup/common/zsh.sh`        | oh-my-zsh, Powerlevel10k, the two plugins, `stow zsh`                 |
+| `scripts/macos/brew.sh`        | `brew bundle` with the Brewfile                                       |
+| `scripts/macos/extras.sh`      | `stow linearmouse opencode`                                           |
+| `scripts/linux/apt.sh`         | apt packages (zsh, tmux, neovim, stow, ripgrep, fd, fzf, jq, a compiler) and the locale |
+| `scripts/linux/git-editor.sh`  | writes `~/.gitconfig.local` with `core.editor = nvim`                 |
+| `scripts/linux/login-shell.sh` | `chsh` to zsh                                                         |
+| `scripts/common/node.sh`       | nvm and the current Node LTS                                          |
+| `scripts/common/git.sh`        | `stow git`                                                            |
+| `scripts/common/tmux.sh`       | tpm, `stow tmux`, installs the tmux plugins headless                  |
+| `scripts/common/nvim.sh`       | `stow nvim`, installs the plugins pinned in `lazy-lock.json` headless |
+| `scripts/common/claude.sh`     | `stow claude`, installs Claude Code if missing, adds the Linear MCP server |
+| `scripts/common/skills.sh`     | clones or updates [my skills](https://github.com/lyeyixian/skills) at `~/.skills` and links each skill into `~/.agents/skills` and `~/.claude/skills` |
+| `scripts/common/zsh.sh`        | oh-my-zsh, Powerlevel10k, the two plugins, `stow zsh`                 |
 
-They share `setup/helper/lib.sh`. Its `link` function is `stow -R` with one extra
+They share `scripts/helper/lib.sh`. Its `link` function is `stow -R` with one extra
 step. Stow refuses to overwrite a real file, and a fresh machine always has one in
 the way, so `link` first renames it with a `.pre-dotfiles` suffix. The oh-my-zsh
 installer's `~/.zshrc` is the usual victim.
 
 Each script works on its own once brew or apt has run, so
-`~/.dotfiles/setup/common/nvim.sh` is the way to redo just Neovim. `SKIP_BREW=1`
+`~/.dotfiles/scripts/common/nvim.sh` is the way to redo just Neovim. `SKIP_BREW=1`
 skips the Brewfile and `SKIP_APT=1` skips apt.
 
 The claude script creates `~/.claude` as a real directory before stowing, so Stow
@@ -180,7 +180,7 @@ dangling symlink in `$HOME` goes away.
 This matters most for `claude`. Because `~/.claude/` already exists as a real
 directory, Stow links each file individually instead of the folder as a whole, so
 every new file needs a restow. Skills are not here. They live in
-[lyeyixian/skills](https://github.com/lyeyixian/skills), and `setup/common/skills.sh`
+[lyeyixian/skills](https://github.com/lyeyixian/skills), and `scripts/common/skills.sh`
 links them.
 
 ## When something goes wrong
