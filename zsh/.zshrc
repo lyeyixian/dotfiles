@@ -127,3 +127,9 @@ export NVM_DIR="$HOME/.nvm"
 
 export PATH="/usr/local/opt/postgresql@18/bin:$PATH"
 export PATH="$PATH:$HOME/.dotnet/tools"
+
+# In a shell that Claude Code starts, act like bash.
+if [[ -n $CLAUDE_CODE_ENTRYPOINT ]]; then
+  unsetopt nomatch
+  unalias g 2>/dev/null
+fi

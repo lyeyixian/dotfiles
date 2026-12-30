@@ -140,7 +140,7 @@ Two other spots worth a look:
   command palette and run "Shell Command: Install 'code' command in PATH". Otherwise
   put `[core] editor = nvim` in `~/.gitconfig.local`, which is what the Linux setup
   does.
-- `zsh/.zshrc` ends with `PATH` entries for a local postgres install and the .NET
+- `zsh/.zshrc` adds `PATH` entries for a local postgres install and the .NET
   tools. Harmless if those aren't there, but they are mine, not yours.
 
 ## Everyday use
