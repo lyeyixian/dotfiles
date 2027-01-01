@@ -51,6 +51,9 @@ git clone https://github.com/lyeyixian/dotfiles ~/.dotfiles
 Then run the script for your OS. It runs the scripts in `scripts/` in order and skips
 whatever is already done, so running it twice is fine.
 
+The git script also turns on the [check before a public push](#the-check-before-a-public-push).
+Write its config file, or each public push stops.
+
 ### macOS
 
 Needs the Xcode command line tools (`xcode-select --install`) and
@@ -137,6 +140,9 @@ git config --file ~/.dotfiles/git/.gitconfig user.name "Your Name"
 git config --file ~/.dotfiles/git/.gitconfig user.email "you@example.com"
 ```
 
+The [check before a public push](#the-check-before-a-public-push) stops each public
+push until you write `~/.config/push-check/config.json`.
+
 Two other spots worth a look:
 
 - `git/.gitconfig` sets `core.editor = code --wait`. If you use VS Code, open its
@@ -208,7 +214,8 @@ repo, [Betterleaks](https://github.com/betterleaks/betterleaks) reads the commit
 that the remote does not have yet: added lines, new file names and commit
 messages. A key or a private word stops the push, and the output names the commit,
 file, line and rule, never what matched. A private repo gets no scan. A push to a
-local folder or to another host counts as public.
+local folder or to another host counts as public. When `url.<base>.insteadOf`
+sends a GitHub address through a proxy, the check goes by the address you wrote.
 
 **Install mise and Betterleaks before a computer takes this setting.** A missing
 scanner stops each public push.
@@ -245,9 +252,13 @@ For a false hit, put `betterleaks:allow` in a comment on that line. `git push
 --no-verify` skips the check, so this is a rule and not a lock.
 
 The check does not see pull request text, edits on GitHub, words in pictures,
-lines in lock files, branch and tag names, or tag messages. A repo that sets its
-own `core.hooksPath` skips the check. In every other repo, hooks in `.git/hooks`
-no longer run.
+branch and tag names, or tag messages. Betterleaks also skips the lines of lock
+files, `go.sum`, `go.mod`, SVG, image and font files, binary files,
+`node_modules`, Go's vendored modules, files named `bootstrap*.js` or
+`jquery*.js`, and files over 64 MiB. The check still reads their names.
+
+A repo that sets its own `core.hooksPath` skips the check. In every other repo,
+hooks in `.git/hooks` no longer run.
 
 The test is `python3 scripts/push-check/push_check_test.py`. It needs the network.
 
