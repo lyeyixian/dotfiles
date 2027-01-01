@@ -203,6 +203,15 @@ class Hits(Case):
         sha = self.commit("move the readme")
         self.assert_hit(self.assert_stops(), sha, "file name ***.md", "computer-name")
 
+    def test_a_name_that_two_commits_add_is_blanked_once(self):
+        first = self.commit("add a note", {f"notes/{TASK}.md": "plain\n"})
+        (self.work / f"notes/{TASK}.md").unlink()
+        self.commit("take it out")
+        second = self.commit("add it again", {f"notes/{TASK}.md": "plain\n"})
+        output = self.assert_stops()
+        for sha in (first, second):
+            self.assert_hit(output, sha, "file name notes/***.md", "task-number")
+
     def test_a_file_with_a_private_name_and_line_prints_neither_word(self):
         sha = self.commit("add a note", {f"{DEVICE}.md": f"{TASK}\n"})
         output = self.assert_stops()
@@ -247,6 +256,21 @@ class NewCommits(Case):
         self.commit("add a note", {"note.txt": "plain\n"})
         self.assertIn("1 commits, 0 hits", self.assert_passes(self.remote, "main"))
 
+    def test_a_new_branch_leaves_out_what_the_remote_has(self):
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("add a note", {"note.txt": "plain\n"})
+        self.assertIn("1 commits, 0 hits", self.assert_passes())
+
+    # The tracking refs still show the old remote, which had the whole history.
+    def test_a_remote_pointed_at_another_repo_has_the_whole_history_read(self):
+        sha = self.git("rev-parse", "--short=7", "HEAD").stdout.strip()
+        other = self.tmp / "other.git"
+        self.git("init", "-q", "--bare", other, cwd=self.tmp)
+        self.git("remote", "set-url", "origin", other)
+        result = self.push()
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assert_hit(result.stderr, sha, "old.txt:1", "task-number")
+
     def merge_main_into_a_branch(self):
         self.git("checkout", "-q", "-b", "side", "HEAD~1")
         self.commit("add a side note", {"side.txt": "plain\n"})
@@ -282,13 +306,20 @@ class WhichRepos(Case):
 
     def setUp(self):
         super().setUp()
-        self.program("ssh-stand-in", f"exec git receive-pack '{self.remote}'")
+        # ssh's last argument starts with the git program that the other end runs.
+        self.program("ssh-stand-in", f"for last; do :; done\nexec ${{last%% *}} '{self.remote}'")
         self.env["GIT_SSH_COMMAND"] = str(self.bin / "ssh-stand-in")
         self.env["GIT_SSH_VARIANT"] = "ssh"
         self.sha = self.commit("add a note", {"note.txt": f"{TASK}\n"})
 
     def test_a_public_repo_is_checked(self):
-        for url in (f"git@github.com:{self.PUBLIC}.git", f"ssh://git@ssh.github.com:443/{self.PUBLIC}"):
+        urls = (
+            f"git@github.com:{self.PUBLIC}.git",
+            f"ssh://git@ssh.github.com:443/{self.PUBLIC}",
+            # GitHub answers "not found" for the wiki address of a public repo too.
+            f"git@github.com:{self.PUBLIC}.wiki.git",
+        )
+        for url in urls:
             with self.subTest(url):
                 self.assert_hit(self.assert_stops(url, "main"), self.sha, "note.txt:1", "task-number")
 
@@ -301,6 +332,26 @@ class WhichRepos(Case):
         for number, url in enumerate(urls):
             with self.subTest(url):
                 self.assertNotIn("push check", self.assert_passes(url, f"main:branch-{number}"))
+
+    # Intent: the check covers public repos only, also where a setting sends
+    # github.com addresses through a proxy on this computer.
+    def through_a_local_proxy(self, repo):
+        proxy = "ssh://git@127.0.0.1:2222/forge/github.com/"
+        self.git("config", "--global", f"url.{proxy}.insteadOf", "https://github.com/")
+        address = f"https://github.com/{repo}.git"
+        self.git("remote", "set-url", "origin", address)
+        return ("origin", "main"), (address, "main:typed")
+
+    def test_a_private_repo_behind_a_rewritten_address_is_not_checked(self):
+        for push in self.through_a_local_proxy(self.ABSENT):
+            with self.subTest(push):
+                self.commit("add another note")  # a push with nothing new asks nothing
+                self.assertNotIn("push check", self.assert_passes(*push))
+
+    def test_a_public_repo_behind_a_rewritten_address_is_checked(self):
+        for push in self.through_a_local_proxy(self.PUBLIC):
+            with self.subTest(push):
+                self.assert_hit(self.assert_stops(*push), self.sha, "note.txt:1", "task-number")
 
     def test_with_no_answer_from_github_the_repo_counts_as_public(self):
         output = self.assert_stops(f"git@github.com:{self.ABSENT}.git", "main", **NO_NETWORK)
@@ -355,7 +406,8 @@ class Broken(Case):
 
     def test_with_no_config_file_the_push_stops(self):
         (self.home / ".config/push-check/config.json").unlink()
-        self.assertIn("so the push stops", self.assert_stops())
+        message = "cannot read ~/.config/push-check/config.json, so the push stops"
+        self.assertIn(message, self.assert_stops())
 
 
 class NoServiceCalls(Case):
