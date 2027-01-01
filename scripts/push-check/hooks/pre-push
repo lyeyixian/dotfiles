@@ -1,0 +1,3 @@
+#!/bin/sh
+# core.hooksPath in git/.gitconfig names this folder, so git runs this on every push.
+exec python3 "$(dirname "$0")/../push_check.py" "$@"

@@ -8,6 +8,8 @@
 [core]
 	editor = code --wait
 	excludesfile = ~/.gitignore_global
+	# The pre-push hook in this folder checks pushes to public GitHub repos.
+	hooksPath = ~/.dotfiles/scripts/push-check/hooks
 
 [color]
 	ui = auto

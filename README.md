@@ -14,7 +14,7 @@ Read the tree that way and you always know where a file will land.
 | Package       | Links into                                                                                              | What it is                              |
 | ------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `zsh`         | `~/.zshrc`, `~/.p10k.zsh`                                                                               | Zsh with oh-my-zsh and Powerlevel10k    |
-| `git`         | `~/.gitconfig`, `~/.gitignore_global`                                                                   | Git config, aliases, global ignores     |
+| `git`         | `~/.gitconfig`, `~/.gitignore_global`                                                                   | Git config, aliases, global ignores, the [push check](#the-check-before-a-public-push) |
 | `mise`        | `~/.config/mise/config.toml`, `~/.config/mise/mise.lock`                                                | The pinned Betterleaks secret scanner   |
 | `tmux`        | `~/.tmux.conf`, `~/.gitmux.conf`                                                                        | tmux with catppuccin status bar         |
 | `nvim`        | `~/.config/nvim/`                                                                                       | Neovim on LazyVim                       |
@@ -199,6 +199,57 @@ mise -C ~/.config/mise exec -- betterleaks version
 ```
 
 The test is `python3 scripts/mise_test.py`. It needs the network.
+
+## The check before a public push
+
+`git/.gitconfig` points `core.hooksPath` at `scripts/push-check/hooks`, so git runs
+`push_check.py` before every push from every repo. For a push to a public GitHub
+repo, [Betterleaks](https://github.com/betterleaks/betterleaks) reads the commits
+that the remote does not have yet: added lines, new file names and commit
+messages. A key or a private word stops the push, and the output names the commit,
+file, line and rule, never what matched. A private repo gets no scan. A push to a
+local folder or to another host counts as public.
+
+**Install mise and Betterleaks before a computer takes this setting.** A missing
+scanner stops each public push.
+
+```sh
+~/.dotfiles/scripts/linux/mise.sh    # Linux. A Mac gets mise from the Brewfile.
+~/.dotfiles/scripts/common/mise.sh
+```
+
+Then write `~/.config/push-check/config.json` with mode 0600. It stays out of every
+repo, because the names in it are private too:
+
+```json
+{
+  "work_names": "~/path/to/work-names.md",
+  "server_folders": "~/srv",
+  "public_names": []
+}
+```
+
+- `work_names` is a Markdown file with one `- name` line for each name.
+- `server_folders` is a folder whose subfolder names are private.
+- `public_names` holds the words that public repos may show.
+
+The private words are this login after `/home/` or `/Users/`, private network
+addresses, healthchecks.io ping addresses, Tailscale computer names, the server
+folders, Infinitary project keys before a task number, and the work names. Each
+push reads them again and saves them in `~/.config/push-check/saved.json`. When a
+source does not answer, the check uses the saved copy and says so. With no saved
+copy, the push stops. A computer that lacks a source needs a copy of `saved.json`
+from one that has it.
+
+For a false hit, put `betterleaks:allow` in a comment on that line. `git push
+--no-verify` skips the check, so this is a rule and not a lock.
+
+The check does not see pull request text, edits on GitHub, words in pictures,
+lines in lock files, branch and tag names, or tag messages. A repo that sets its
+own `core.hooksPath` skips the check. In every other repo, hooks in `.git/hooks`
+no longer run.
+
+The test is `python3 scripts/push-check/push_check_test.py`. It needs the network.
 
 ## The skills timer
 
