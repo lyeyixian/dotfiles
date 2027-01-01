@@ -5,6 +5,7 @@
 # CLI tools
 brew "stow"       # symlink manager that wires these packages into $HOME
 brew "git"
+brew "mise"       # installs the tool versions locked in mise/.config/mise
 brew "tmux"
 brew "neovim"
 brew "gh"         # GitHub CLI

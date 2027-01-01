@@ -1,0 +1,11 @@
+min_version = "2026.12.0"
+
+[tools]
+betterleaks = "2.0.3"
+
+[settings]
+lockfile = true
+locked = true
+minimum_release_age = "7d"
+# A locked install otherwise compares the checksum only.
+locked_verify_provenance = true

@@ -15,6 +15,7 @@ Read the tree that way and you always know where a file will land.
 | ------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `zsh`         | `~/.zshrc`, `~/.p10k.zsh`                                                                               | Zsh with oh-my-zsh and Powerlevel10k    |
 | `git`         | `~/.gitconfig`, `~/.gitignore_global`                                                                   | Git config, aliases, global ignores     |
+| `mise`        | `~/.config/mise/config.toml`, `~/.config/mise/mise.lock`                                                | The pinned Betterleaks secret scanner   |
 | `tmux`        | `~/.tmux.conf`, `~/.gitmux.conf`                                                                        | tmux with catppuccin status bar         |
 | `nvim`        | `~/.config/nvim/`                                                                                       | Neovim on LazyVim                       |
 | `linearmouse` | `~/.config/linearmouse/linearmouse.json`                                                                | LinearMouse pointer settings            |
@@ -82,7 +83,7 @@ It asks for your password twice, once for apt at the start and once for `chsh` a
 the end. Log out and back in when it finishes. The glyphs come from the terminal
 you ssh from, so the iTerm2 font step above still applies on the client.
 
-Linux gets zsh, git, tmux, nvim, and claude. linearmouse and opencode are Mac only.
+Linux gets zsh, git, mise, tmux, nvim, and claude. linearmouse and opencode are Mac only.
 The Linux scripts also do a few things the Mac never needs. `.gitconfig` asks for
 VS Code as the editor, so `scripts/linux/git-editor.sh` writes `core.editor = nvim`
 into `~/.gitconfig.local`. That file is included last, wins over anything above it,
@@ -102,6 +103,8 @@ login shell, which a Mac has out of the box.
 | `scripts/linux/login-shell.sh` | `chsh` to zsh                                                         |
 | `scripts/common/node.sh`       | nvm and the current Node LTS                                          |
 | `scripts/common/git.sh`        | `stow git`                                                            |
+| `scripts/linux/mise.sh`        | installs a fixed version of [mise](https://mise.jdx.dev) into `~/.local/bin` |
+| `scripts/common/mise.sh`       | `stow mise`, installs the Betterleaks version in `mise.lock`          |
 | `scripts/common/tmux.sh`       | tpm, `stow tmux`, installs the tmux plugins headless                  |
 | `scripts/common/nvim.sh`       | `stow nvim`, installs the plugins pinned in `lazy-lock.json` headless |
 | `scripts/common/claude.sh`     | `stow claude`, installs Claude Code if missing, adds the Linear MCP server |
@@ -182,6 +185,20 @@ directory, Stow links each file individually instead of the folder as a whole, s
 every new file needs a restow. Skills are not here. They live in
 [lyeyixian/skills](https://github.com/lyeyixian/skills), and `scripts/common/skills.sh`
 links them.
+
+## Tool versions with mise
+
+[mise](https://mise.jdx.dev) installs Betterleaks, and nothing else, from
+`mise/.config/mise/`. The lock file holds the version and the checksum of each
+download, and mise refuses a download that does not match. It also checks the
+maker's signature on each download. mise is not activated in the shell, so call
+the tool through it:
+
+```sh
+mise -C ~/.config/mise exec -- betterleaks version
+```
+
+The test is `python3 scripts/mise_test.py`. It needs the network.
 
 ## The skills timer
 
