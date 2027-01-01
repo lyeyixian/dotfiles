@@ -49,13 +49,27 @@ def github_repo(url):
         host, path = match.groups() if match else (None, "")
     if (host or "").lower() not in ("github.com", "www.github.com", "ssh.github.com"):
         return None
-    path = path.strip("/")
-    return path[: -len(".git")] if path.endswith(".git") else path
+    # A wiki is as public as its repo, but GitHub answers "not found" for its address.
+    return path.strip("/").removesuffix(".git").removesuffix(".wiki")
 
 
-def is_public(url):
+def is_public(remote, url):
+    """Whether the push may reach a public place."""
+    if github_repo(url):
+        return repo_is_public(url)
+    # git passes the address after url.<base>.insteadOf has rewritten it, which can
+    # hide GitHub behind a local proxy. Ask about what was configured or typed.
+    # A typed address has no setting and arrives here as the remote's name.
+    for setting in ("pushurl", "url"):
+        written = run("git", "config", "--get-all", f"remote.{remote}.{setting}", check=False).split()
+        if written:
+            break
+    return any(map(repo_is_public, written or [remote]))
+
+
+def repo_is_public(address):
     """Only GitHub's "not found" proves a repo private. Anything else counts as public."""
-    repo = github_repo(url)
+    repo = github_repo(address)
     if repo is None:
         return True
     try:
@@ -68,20 +82,25 @@ def is_public(url):
     return True
 
 
-def new_commits(remote, refs):
+def known_commits(shas):
+    """Those of the object names that are commits in this clone."""
+    found = run("git", "cat-file", "--batch-check=%(objecttype) %(objectname)", input="".join(f"{s}\n" for s in shas))
+    return [line.split()[1] for line in found.splitlines() if line.startswith("commit ")]
+
+
+def new_commits(remote, url, refs):
     empty = lambda sha: set(sha) == {"0"}
     tips = [local for _, local, _, _ in refs if not empty(local)]
     if not tips:
         return []
-    # The tracking refs miss a push to a bare address, so also leave out what the
-    # remote says it has, where this clone knows the commit.
-    has = [
-        theirs
-        for _, _, _, theirs in refs
-        if not empty(theirs)
-        and not subprocess.run(["git", "cat-file", "-e", f"{theirs}^{{commit}}"], capture_output=True).returncode
-    ]
-    return run("git", "rev-list", *tips, "--not", *has, f"--remotes={remote}").split()
+    # Tracking refs can describe another repo, after set-url or after a repo is made
+    # again under its name. Trust them only once the remote shows a commit we have.
+    has = known_commits(theirs for _, _, _, theirs in refs if not empty(theirs))
+    if not has:
+        # A failed request lists nothing, so the whole history is then read.
+        has = known_commits(line.split()[0] for line in run("git", "ls-remote", url, check=False).splitlines())
+    tracking = [f"--remotes={remote}"] if has else []
+    return run("git", "rev-list", *tips, "--not", *has, *tracking).split()
 
 
 def tailscale():
@@ -89,6 +108,13 @@ def tailscale():
     status = json.loads(run(program, "status", "--json"))
     computers = [status["Self"], *(status.get("Peer") or {}).values()]
     return [c["DNSName"].split(".")[0] for c in computers] + [status["MagicDNSSuffix"].split(".")[0]]
+
+
+def read_json(file):
+    try:
+        return json.loads(file.read_text())
+    except (OSError, ValueError):
+        sys.exit(f"push check: cannot read ~/.config/push-check/{file.name}, so the push stops")
 
 
 def words(config):
@@ -108,7 +134,7 @@ def words(config):
         return [re.sub(r"[`*]", "", line[2:]).strip() for line in text.splitlines() if line.startswith("- ")]
 
     file = OWN / "saved.json"
-    saved = json.loads(file.read_text()) if file.exists() else {}
+    saved = read_json(file) if file.exists() else {}
     for name, read in (("devices", tailscale), ("folders", folders), ("keys", keys), ("work", work)):
         try:
             found = sorted(set(filter(None, read())))
@@ -220,9 +246,13 @@ def betterleaks(source, text, config):
 def masked(name, spans):
     """A file name with its hits blanked. Betterleaks counts columns in bytes, from 1."""
     raw = name.encode("utf-8", "replace")
-    for start, end in sorted(spans, reverse=True):
-        raw = raw[: start - 1] + b"***" + raw[end:]
-    return raw.decode("utf-8", "replace")
+    shown, done = b"", 0
+    # Spans repeat and overlap: two commits add one name, or two rules hit one part.
+    for start, end in sorted(spans):
+        if start > done:
+            shown += raw[done : start - 1] + b"***"
+        done = max(done, end)
+    return (shown + raw[done:]).decode("utf-8", "replace")
 
 
 def scan(commits, config):
@@ -265,10 +295,10 @@ def main():
     started = time.time()
     remote, url = sys.argv[1:3]
     refs = [line.split() for line in sys.stdin if line.strip()]
-    commits = new_commits(remote, refs)
-    if not commits or not is_public(url):
+    commits = new_commits(remote, url, refs)
+    if not commits or not is_public(remote, url):
         return
-    config = json.loads((OWN / "config.json").read_text())
+    config = read_json(OWN / "config.json")
     hits, done = scan(commits, rules(words(config), config.get("public_names", [])))
     for hit in hits:
         print("  " + "  ".join(hit), file=sys.stderr)
